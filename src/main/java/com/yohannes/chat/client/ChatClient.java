@@ -1,135 +1,65 @@
 package com.yohannes.chat.client;
 
-import com.yohannes.chat.protocol.ChatMessage;
-import com.yohannes.chat.protocol.MessageCodec;
-import com.yohannes.chat.protocol.MessageType;
-import com.yohannes.chat.protocol.ProtocolException;
 import com.yohannes.chat.server.ServerConfig;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CountDownLatch;
 
-public class ChatClient implements AutoCloseable {
+public class ChatClient implements AutoCloseable, ClientListener {
     private static final DateTimeFormatter TIME_FMT =
             DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 
-    private final String host;
-    private final int port;
-    private final String nickname;
-    private final AtomicBoolean running = new AtomicBoolean(false);
-
-    private Socket socket;
-    private BufferedReader in;
-    private BufferedWriter out;
+    private final ChatConnection connection;
+    private final CountDownLatch disconnectedLatch = new CountDownLatch(1);
 
     public ChatClient(String host, int port, String nickname) {
-        this.host = host;
-        this.port = port;
-        this.nickname = nickname;
+        this.connection = new ChatConnection(host, port, nickname, this);
     }
 
     public void start() throws IOException {
-        socket = new Socket(host, port);
-        in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-        out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-        running.set(true);
-
-
-        send(new ChatMessage(MessageType.JOIN, nickname, "join", Instant.now()));
-
-
-        Thread.ofVirtual().name("client-reader-" + nickname).start(this::readLoop);
-
-        System.out.println("Connected to " + host + ":" + port + " as " + nickname);
+        connection.connect();
+        System.out.println("Connected to " + connection.nickname() + " session");
         System.out.println("Commands: /ping (health check), /quit (disconnect)");
 
         ConsoleInputLoop inputLoop = new ConsoleInputLoop(
-                text -> sendSafe(ChatMessage.text(nickname, text)),
-                () -> sendSafe(new ChatMessage(MessageType.PING, nickname, "ping", Instant.now())),
-                this::disconnectCleanly
+                connection::sendText,
+                connection::sendPing,
+                connection::disconnectCleanly
         );
         inputLoop.run();
     }
 
-    private void readLoop() {
-        try {
-            String line;
-            while (running.get() && (line = in.readLine()) != null) {
-                ChatMessage msg;
-                try {
-                    msg = MessageCodec.decode(line);
-                } catch (ProtocolException ex) {
-                    System.err.println("[protocol error] " + ex.getMessage());
-                    continue;
-                }
-                printMessage(msg);
-            }
-        } catch (IOException ex) {
-            if (running.get()) {
-                System.err.println("Disconnected from server: " + ex.getMessage());
-            }
-        } finally {
-            running.set(false);
-            close();
-        }
+    @Override
+    public void onMessage(Instant timestamp, String sender, String payload) {
+        System.out.println("[" + TIME_FMT.format(timestamp) + "] " + sender + ": " + payload);
     }
 
-    private void printMessage(ChatMessage msg) {
-        String ts = TIME_FMT.format(msg.timestamp());
-        switch (msg.type()) {
-            case SYS -> System.out.println("[" + ts + "] * " + msg.payload());
-            case MSG -> System.out.println("[" + ts + "] " + msg.sender() + ": " + msg.payload());
-            case PONG -> System.out.println("[" + ts + "] * server pong");
-            default -> System.out.println("[" + ts + "] [" + msg.type() + "] " + msg.sender() + ": " + msg.payload());
-        }
+    @Override
+    public void onSystem(Instant timestamp, String payload) {
+        System.out.println("[" + TIME_FMT.format(timestamp) + "] * " + payload);
     }
 
-    private synchronized void send(ChatMessage msg) throws IOException {
-        out.write(MessageCodec.encode(msg));
-        out.newLine();
-        out.flush();
+    @Override
+    public void onPong(Instant timestamp) {
+        System.out.println("[" + TIME_FMT.format(timestamp) + "] * server pong");
     }
 
-    private void sendSafe(ChatMessage msg) {
-        if (!running.get()) {
-            return;
-        }
-        try {
-            send(msg);
-        } catch (IOException ex) {
-            System.err.println("Failed to send message: " + ex.getMessage());
-            close();
-        }
+    @Override
+    public void onError(String message) {
+        System.err.println(message);
     }
 
-    private void disconnectCleanly() {
-        if (running.get()) {
-            sendSafe(new ChatMessage(MessageType.LEAVE, nickname, "bye", Instant.now()));
-        }
-        close();
+    @Override
+    public void onDisconnected(String reason) {
+        disconnectedLatch.countDown();
     }
 
     @Override
     public void close() {
-        if (!running.compareAndSet(true, false)) {
-            return;
-        }
-        if (socket != null) {
-            try {
-                socket.close();
-            } catch (IOException ex) {
-                System.err.println("Error closing client socket: " + ex.getMessage());
-            }
-        }
+        connection.close();
     }
 
     public static void main(String[] args) throws IOException {
