@@ -89,6 +89,27 @@ public class ChatRoom {
         removed.close();
     }
 
+    public List<String> activeNicknames() {
+        return sessionsById.values().stream()
+                .map(ClientSession::nickname)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+    }
+
+    public void broadcastUserRoster() {
+        String payload = "USERS:" + String.join(",", activeNicknames());
+        ChatMessage rosterMsg = ChatMessage.system(payload);
+        for (ClientSession session : sessionsById.values()) {
+            if (!session.isClosed()) {
+                session.tryEnqueue(rosterMsg);
+            }
+        }
+    }
+
     public int activeClientCount() {
         return sessionsById.size();
     }

@@ -42,13 +42,12 @@ public class ClientHandler implements Runnable {
              BufferedWriter out = new BufferedWriter(
                      new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
 
-
             if (!handleHandshake(in, out)) {
                 return;
             }
 
             writerThread = Thread.ofVirtual().name("writer-" + session.nickname()).start(() -> writeLoop(out));
-
+            room.broadcastUserRoster();
 
             String line;
             while (!session.isClosed() && (line = in.readLine()) != null) {
@@ -74,6 +73,10 @@ public class ClientHandler implements Runnable {
         } catch (IOException ignored) {
         } finally {
             room.leave(session.sessionId());
+            try {
+                room.broadcastUserRoster();
+            } catch (Exception ignored) {
+            }
             session.close();
             if (writerThread != null) {
                 writerThread.interrupt();
