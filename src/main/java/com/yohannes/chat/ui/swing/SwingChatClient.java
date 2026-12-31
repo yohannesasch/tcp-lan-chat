@@ -38,12 +38,12 @@ public class SwingChatClient {
 
     private static final Color ERROR_COLOR = new Color(165, 38, 38);
     private static final Color[] USER_COLORS = {
-            new Color(12, 69, 206),   // blue
-            new Color(5, 150, 105),   // emerald
-            new Color(147, 51, 234),  // purple
-            new Color(217, 119, 6),   // amber
-            new Color(220, 38, 38),   // red
-            new Color(8, 145, 178)    // cyan
+            new Color(12, 69, 206),
+            new Color(5, 150, 105),
+            new Color(147, 51, 234),
+            new Color(217, 119, 6),
+            new Color(220, 38, 38),
+            new Color(8, 145, 178)
     };
 
     private final JFrame frame;
@@ -99,7 +99,7 @@ public class SwingChatClient {
         usersList.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
 
         usersHeaderLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        usersHeaderLabel.setForeground(new Color(83, 246, 6));
+        usersHeaderLabel.setForeground(new Color(23, 35, 142));
         usersHeaderLabel.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
 
         JPanel usersPanel = new JPanel(new BorderLayout());
@@ -231,7 +231,7 @@ public class SwingChatClient {
                     connectButton.setEnabled(false);
                     disconnectButton.setEnabled(true);
                     statusLabel.setText("Connected as " + nick + " (" + host + ":" + port + ")");
-                    frame.setTitle("LAN Chat — " + nick + " (" + host + ":" + port + ")");
+                    frame.setTitle("LAN Chat ~ " + nick + " (" + host + ":" + port + ")");
                     inputField.requestFocusInWindow();
                 });
             } catch (IOException ex) {
